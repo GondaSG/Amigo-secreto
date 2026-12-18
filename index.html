@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Amigo Secreto - Generador de Links</title>
+  <style>
+    :root {
+      --primary: #e11d48;
+      --primary-hover: #be123c;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .container {
+      background: var(--card);
+      width: 100%;
+      max-width: 550px;
+      padding: 2rem;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+      height: fit-content;
+    }
+    h1 { margin-top: 0; color: var(--primary); text-align: center; font-size: 1.8rem; }
+    p.subtitle { text-align: center; color: var(--muted); font-size: 0.95rem; margin-bottom: 1.5rem; }
+    
+    .input-group { display: flex; gap: 8px; margin-bottom: 1rem; }
+    input[type="text"] {
+      flex: 1;
+      padding: 12px;
+      border: 2px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 1rem;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--primary); }
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #e2e8f0; color: var(--text); }
+    button.secondary:hover { background: #cbd5e1; }
+    button.small { padding: 6px 12px; font-size: 0.85rem; }
+
+    ul { list-style: none; padding: 0; margin: 1rem 0; }
+    li.user-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: #f1f5f9;
+      border-radius: 8px;
+      margin-bottom: 8px;
+    }
+    .result-card {
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      padding: 12px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+    }
+    .result-card-header { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+    .link-box {
+      width: 100%;
+      margin-top: 8px;
+      padding: 8px;
+      font-size: 0.8rem;
+      border: 1px solid #fda4af;
+      border-radius: 6px;
+      background: white;
+      color: var(--muted);
+    }
+
+    /* Vista del participante */
+    #reveal-view { text-align: center; padding: 2rem 0; }
+    .gift-icon { font-size: 4rem; margin-bottom: 1rem; }
+    .secret-name {
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: var(--primary);
+      background: #fff1f2;
+      padding: 20px;
+      border-radius: 12px;
+      margin: 20px 0;
+      border: 2px dashed var(--primary);
+    }
+    .hidden { display: none; }
+    .actions { display: flex; gap: 10px; margin-top: 1.5rem; }
+    .actions button { flex: 1; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- VISTA DEL ADMINISTRADOR -->
+    <div id="admin-view">
+      <h1>🎁 Amigo Secreto</h1>
+      <p class="subtitle">Agrega los participantes, sortea y reparte los links secretos.</p>
+
+      <div class="input-group">
+        <input type="text" id="nameInput" placeholder="Ej: Juan Pérez" onkeypress="if(event.key==='Enter') addUser()">
+        <button onclick="addUser()">Agregar</button>
+      </div>
+
+      <ul id="userList"></ul>
+
+      <div class="actions">
+        <button onclick="drawNames()">🎲 Realizar Sorteo</button>
+        <button class="secondary" onclick="clearAll()">Limpiar Todo</button>
+      </div>
+
+      <div id="resultsSection" class="hidden" style="margin-top: 2rem;">
+        <h3 style="margin-bottom: 5px;">🔗 Links Secretos Generados</h3>
+        <p style="font-size: 0.85rem; color: var(--muted); margin-top: 0;">
+          Envía a cada persona <strong>su propio link</strong>. Nadie verá tu lista completa.
+        </p>
+        <div id="linksList"></div>
+      </div>
+    </div>
+
+    <!-- VISTA DEL PARTICIPANTE (Cuando abre su link) -->
+    <div id="reveal-view" class="hidden">
+      <div class="gift-icon">🎁</div>
+      <h2 id="giverGreeting">¡Hola!</h2>
+      <p style="color: var(--muted);">Tu amigo secreto es:</p>
+      
+      <button id="btnReveal" onclick="showSecret()" style="font-size: 1.1rem; padding: 15px 30px; margin: 20px 0;">
+        👆 Toca para descubrir
+      </button>
+
+      <div id="secretBox" class="secret-name hidden"></div>
+      
+      <p style="font-size: 0.85rem; color: var(--muted); margin-top: 2rem;">
+        ¡Guarda el secreto! 🤫
+      </p>
+    </div>
+  </div>
+
+  <script>
+    // Persistencia local para el administrador
+    let users = JSON.parse(localStorage.getItem('ss_users')) || [];
+    let currentDraw = JSON.parse(localStorage.getItem('ss_draw')) || [];
+
+    // Utilidades Base64 seguras para acentos y emojis (UTF-8)
+    function encodeData(obj) {
+      const json = JSON.stringify(obj);
+      return btoa(unescape(encodeURIComponent(json)));
+    }
+    function decodeData(str) {
+      const json = decodeURIComponent(escape(atob(str)));
+      return JSON.parse(json);
+    }
+
+    // Al cargar la página, verificar si es un link de participante
+    window.onload = function() {
+      const hash = window.location.hash.substring(1);
+      if (hash) {
+        try {
+          const data = decodeData(hash);
+          if (data.g && data.r) {
+            document.getElementById('admin-view').classList.add('hidden');
+            document.getElementById('reveal-view').classList.remove('hidden');
+            document.getElementById('giverGreeting').textContent = `¡Hola, ${data.g}!`;
+            window.secretReceiver = data.r;
+            return;
+          }
+        } catch (e) {
+          console.error("Link inválido");
+        }
+      }
+      renderUsers();
+      if (currentDraw.length > 0) renderLinks();
+    };
+
+    function showSecret() {
+      document.getElementById('btnReveal').classList.add('hidden');
+      const box = document.getElementById('secretBox');
+      box.textContent = window.secretReceiver;
+      box.classList.remove('hidden');
+    }
+
+    function saveUsers() {
+      localStorage.setItem('ss_users', JSON.stringify(users));
+    }
+
+    function addUser() {
+      const input = document.getElementById('nameInput');
+      const name = input.value.trim();
+      if (!name) return;
+      if (users.includes(name)) {
+        alert('Ese nombre ya está en la lista.');
+        return;
+      }
+      users.push(name);
+      input.value = '';
+      saveUsers();
+      renderUsers();
+    }
+
+    function removeUser(index) {
+      users.splice(index, 1);
+      saveUsers();
+      renderUsers();
+    }
+
+    function renderUsers() {
+      const list = document.getElementById('userList');
+      list.innerHTML = '';
+      users.forEach((user, i) => {
+        const li = document.createElement('li');
+        li.className = 'user-item';
+        li.innerHTML = `
+          <span><strong>${i + 1}.</strong> ${user}</span>
+          <button class="secondary small" onclick="removeUser(${i})">Eliminar</button>
+        `;
+        list.appendChild(li);
+      });
+    }
+
+    // Algoritmo de ciclo único (A->B, B->C, C->A)
+    function drawNames() {
+      if (users.length < 3) {
+        alert('Agrega al menos 3 personas para realizar el sorteo.');
+        return;
+      }
+
+      // Mezcla Fisher-Yates
+      const shuffled = [...users];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+
+      // Emparejamiento en ciclo cerrado: i le regala a (i + 1) % n
+      currentDraw = shuffled.map((giver, i) => ({
+        giver: giver,
+        receiver: shuffled[(i + 1) % shuffled.length]
+      }));
+
+      // Guardar en localStorage para que no se pierda si el admin recarga la página
+      localStorage.setItem('ss_draw', JSON.stringify(currentDraw));
+      renderLinks();
+    }
+
+    function renderLinks() {
+      const section = document.getElementById('resultsSection');
+      const container = document.getElementById('linksList');
+      section.classList.remove('hidden');
+      container.innerHTML = '';
+
+      const baseUrl = window.location.href.split('#')[0];
+
+      currentDraw.forEach((pair, idx) => {
+        const token = encodeData({ g: pair.giver, r: pair.receiver });
+        const link = `${baseUrl}#${token}`;
+
+        const div = document.createElement('div');
+        div.className = 'result-card';
+        div.innerHTML = `
+          <div class="result-card-header">
+            <span>Para: ${pair.giver}</span>
+            <button class="small" onclick="copyLink('link-${idx}', this)">Copiar Link</button>
+          </div>
+          <input type="text" id="link-${idx}" class="link-box" value="${link}" readonly>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function copyLink(inputId, btn) {
+      const input = document.getElementById(inputId);
+      input.select();
+      navigator.clipboard.writeText(input.value);
+      const originalText = btn.textContent;
+      btn.textContent = '✅ ¡Copiado!';
+      setTimeout(() => btn.textContent = originalText, 2000);
+    }
+
+    function clearAll() {
+      if (confirm('¿Seguro que deseas borrar la lista y el sorteo actual?')) {
+        users = [];
+        currentDraw = [];
+        localStorage.removeItem('ss_users');
+        localStorage.removeItem('ss_draw');
+        renderUsers();
+        document.getElementById('resultsSection').classList.add('hidden');
+      }
+    }
+  </script>
+</body>
+</html>
